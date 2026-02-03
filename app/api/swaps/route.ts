@@ -58,14 +58,45 @@ export async function POST(req: NextRequest) {
       orgId: new mongoose.Types.ObjectId(orgId),
     });
     if (!duty) return apiError("Duty not found", "NOT_FOUND", undefined, 404);
-    const myId = new mongoose.Types.ObjectId(session.user.id);
-    const isAssigned = duty.assignedUserIds.some((a: mongoose.Types.ObjectId) => a.equals(myId));
-    if (!isAssigned) {
-      return apiError("You are not assigned to this duty", "FORBIDDEN", undefined, 403);
+
+    const canCreateOnBehalf =
+      session.user.role === ROLES.SUPER_ADMIN || session.user.role === ROLES.ORG_ADMIN;
+    const requestedFromId = parsed.data.fromUserId
+      ? new mongoose.Types.ObjectId(parsed.data.fromUserId)
+      : null;
+
+    let fromUserId: mongoose.Types.ObjectId;
+    if (canCreateOnBehalf && requestedFromId) {
+      const assignedIds = duty.assignedUserIds as mongoose.Types.ObjectId[];
+      const isAssignedToDuty = assignedIds.some((a: mongoose.Types.ObjectId) =>
+        a.equals(requestedFromId)
+      );
+      if (!isAssignedToDuty) {
+        return apiError("Selected user is not assigned to this duty", "FORBIDDEN", undefined, 403);
+      }
+      if (session.user.role === ROLES.ORG_ADMIN) {
+        const { User } = await import("@/lib/models");
+        const targetUser = await User.findOne({
+          _id: requestedFromId,
+          orgId: new mongoose.Types.ObjectId(orgId),
+        }).select("_id").lean();
+        if (!targetUser) {
+          return apiError("User is not in your organization", "FORBIDDEN", undefined, 403);
+        }
+      }
+      fromUserId = requestedFromId;
+    } else {
+      const myId = new mongoose.Types.ObjectId(session.user.id);
+      const isAssigned = duty.assignedUserIds.some((a: mongoose.Types.ObjectId) => a.equals(myId));
+      if (!isAssigned) {
+        return apiError("You are not assigned to this duty", "FORBIDDEN", undefined, 403);
+      }
+      fromUserId = myId;
     }
+
     const swap = await SwapRequest.create({
       orgId: new mongoose.Types.ObjectId(orgId),
-      fromUserId: myId,
+      fromUserId,
       dutyId: new mongoose.Types.ObjectId(parsed.data.dutyId),
       toUserId: parsed.data.toUserId
         ? new mongoose.Types.ObjectId(parsed.data.toUserId)

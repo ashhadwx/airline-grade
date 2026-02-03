@@ -75,7 +75,6 @@ const SubscriptionSchema = new Schema<ISubscription>(
 );
 
 SubscriptionSchema.index({ orgId: 1, status: 1 });
-SubscriptionSchema.index({ paymentGatewaySubscriptionId: 1 });
 
 export const Subscription =
   models?.Subscription ?? model<ISubscription>("Subscription", SubscriptionSchema);
