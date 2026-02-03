@@ -105,4 +105,3 @@ export async function requireSubscription(orgId: string | undefined, role: Role)
   
   return { allowed: true, error: null };
 }
-
